@@ -20,6 +20,18 @@
     <string name="notification_title">Roaming is tracking your motion</string>
     <string name="notification_text">Using %1$s. Tap Stop to end.</string>
 
+    <string name="notification_title_camera_pip">Roaming is showing your camera</string>
+    <string name="notification_text_camera_pip">The floating camera view is open. Tap Stop to close it.</string>
+
+    <!-- Floating camera view (picture-in-picture) -->
+    <string name="camera_pip_switch">Floating camera view</string>
+    <string name="camera_pip_hint">Shows the front camera in a small window over other apps, so you can see yourself while you play. Works with any input, or without tracking. Drag it to move it. Nothing is recorded.</string>
+    <string name="camera_pip_description">Floating camera view. Tap to open Roaming.</string>
+    <string name="camera_pip_close">Close the floating camera view</string>
+    <string name="camera_pip_needs_overlay">Allow Roaming to display over other apps, then go back</string>
+    <string name="camera_pip_needs_camera">Roaming needs the camera permission to show the camera</string>
+    <string name="camera_pip_failed">Could not open the front camera</string>
+
     <!-- Safety -->
     <string name="safety_card_title">Stay safe while you move</string>
     <string name="safety_card_text">Only use Roaming where you have room to move and nothing to trip over or bump into, away from traffic, stairs, water and other people. Keep track of your surroundings at all times.</string>

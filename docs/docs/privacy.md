@@ -5,7 +5,7 @@ title: Privacy policy
 
 # Privacy policy
 
-_Last updated: 26 November 2026_
+_Last updated: 25 December 2026_
 
 **In short: Roaming does not send any data from your phone to the publisher or to anyone else.** The app has no internet permission, no accounts, no analytics and no advertising. The publisher does not collect, receive or store any personal data about you.
 
@@ -34,9 +34,9 @@ Roaming turns your movement into input for other apps and games. To do this it u
 | Data | Permission | Purpose | What happens to it |
 | --- | --- | --- | --- |
 | Step events from the step detector | Physical activity (`ACTIVITY_RECOGNITION`) | Detect walking and running and their pace | Only a few seconds of step timestamps are kept in memory. Nothing is saved. |
-| Camera frames (optional upper-body detection) | Camera (`CAMERA`) | Detect body pose, for example for elliptical or arm-based workouts | Frames are analysed on the device and discarded immediately. They are never saved, recorded or sent anywhere. |
+| Camera frames (optional camera input and floating camera view) | Camera (`CAMERA`) | Detect body pose, for example for elliptical or arm-based workouts, and show you the camera in a small window if you open it | Frames are analysed or shown on the device and discarded immediately. They are never saved, recorded or sent anywhere. |
 | Bluetooth connection (optional gamepad mode) | Bluetooth (`BLUETOOTH_CONNECT`, `BLUETOOTH_ADVERTISE`) | Act as a Bluetooth gamepad for a device you choose | Only gamepad reports (button, stick and trigger values) are sent, to the one device you pair. No camera frames, sensor data or anything else. |
-| Notifications and overlay | Notifications, display over other apps | Show the always-visible service notification and the optional on-screen bubble | Local display only. |
+| Notifications and overlay | Notifications, display over other apps | Show the always-visible service notification and the optional on-screen bubble and floating camera view | Local display only. |
 
 Roaming never reads your location (GPS) and does not store health data.
 
