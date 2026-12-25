@@ -36,6 +36,9 @@ import java.util.concurrent.Executors
  * are in view (selfie mode, or a phone on an elliptical console), [UpperBodyTracker] reports
  * rhythmic upper-body exercise as walking / running. The gyroscope tells it how much the phone
  * itself is moving, so a hand-held camera isn't mistaken for the user moving.
+ *
+ * The camera can be shared with [se.spacify.app.roaming.overlay.CameraPipOverlay], so this only
+ * binds and unbinds its own use case.
  */
 class CameraPoseSource(
     private val context: Context,
@@ -106,7 +109,6 @@ class CameraPoseSource(
             analysis.setAnalyzer(safeExecutor, ::analyze)
             this.analysis = analysis
             try {
-                provider.unbindAll()
                 provider.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_FRONT_CAMERA, analysis)
             } catch (e: Exception) {
                 Log.e(TAG, "Could not start the front camera", e)
@@ -118,9 +120,12 @@ class CameraPoseSource(
         if (stopped) return
         stopped = true
         sensorManager.unregisterListener(gyroListener)
-        analysis?.clearAnalyzer()
+        // Only this use case: the floating camera view may still be showing the camera.
+        analysis?.let { use ->
+            use.clearAnalyzer()
+            runCatching { cameraProvider?.unbind(use) }
+        }
         analysis = null
-        runCatching { cameraProvider?.unbindAll() }
         cameraProvider = null
         executor.shutdown()
         runCatching { detector.close() }

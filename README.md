@@ -43,6 +43,8 @@ intensity
 
 When active, Roaming also shows an overlay on the screen: a small draggable bubble showing the current motion. Tap the bubble to open Roaming, or drag it onto the bin that appears at the bottom of the screen to stop tracking.
 
+The **Floating camera view** switch opens a small picture-in-picture window with the live front camera over other apps, so you can see yourself while you play. It works together with camera tracking, with only the step sensor, or without tracking at all. Drag it to move it, tap it to open Roaming, and close it with its X or the switch.
+
 ## Event reference
 
 | Field | Values |
@@ -136,6 +138,7 @@ In the app, the safety warning and disclaimer must be accepted on first launch b
 2. Read and accept the safety warning and disclaimer.
 3. Choose the inputs: Step sensor, Camera, or both.
 4. Optionally turn on **Act as a Bluetooth gamepad**, and allow the overlay bubble ("display over other apps").
+   Turn on **Floating camera view** at any time, before or during tracking, to see yourself in a small window.
 5. Tap **Start tracking**. Roaming shows an ongoing notification with a **Stop** action; broadcasts are only sent while it is there.
 6. Switch to your game, in a safe place with room to move.
 
@@ -149,7 +152,7 @@ Developer docs for the broadcast, with integration guides for Kotlin, Java, Unit
 
 * Only local. The app has no network permission (it is explicitly removed from the merged manifest).
 * No GPS coordinate
-* No health data. Nothing is stored; only a few seconds of step timestamps are kept in memory to compute cadence. The camera input also reads the gyroscope, only to tell whether the phone itself is moving. Camera frames are analyzed in memory and dropped immediately.
+* No health data. Nothing is stored; only a few seconds of step timestamps are kept in memory to compute cadence. The camera input also reads the gyroscope, only to tell whether the phone itself is moving. Camera frames are analyzed in memory (and shown on screen in the floating camera view, if you open it) and dropped immediately.
 * Open Source
 * Use a foreground service with an ongoing notification so it only broadcasts while that notification (and its Stop pending intent) is live, so the user always knows it is tracking
 
@@ -168,6 +171,7 @@ Project layout:
 * `app/src/main/java/se/spacify/app/roaming/gamepad`: motion-to-gamepad mapping and HID report (pure Kotlin, unit tested) and the Bluetooth HID gamepad
 * `.../service/MotionService.kt`: the foreground service
 * `.../overlay/OverlayBubble.kt`: the on-screen bubble, including the surroundings reminder
+* `.../overlay/CameraPipOverlay.kt`: the floating camera view
 * `.../safety/SafetySettings.kt`: disclaimer acceptance and the reminder interval
 * `.../ui/MainActivity.kt`: start/stop screen and live event view
 

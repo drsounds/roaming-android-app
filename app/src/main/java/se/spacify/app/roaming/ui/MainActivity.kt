@@ -38,6 +38,7 @@ import se.spacify.app.roaming.gamepad.GamepadSupport
 import se.spacify.app.roaming.motion.MotionBus
 import se.spacify.app.roaming.motion.MotionType
 import se.spacify.app.roaming.motion.StepSensorSource
+import se.spacify.app.roaming.overlay.CameraPipBus
 import se.spacify.app.roaming.safety.ReminderInterval
 import se.spacify.app.roaming.safety.SafetySettings
 import se.spacify.app.roaming.service.MotionService
@@ -68,6 +69,15 @@ class MainActivity : AppCompatActivity() {
             else Toast.makeText(this, R.string.gamepad_unavailable_permission, Toast.LENGTH_LONG).show()
         }
 
+    private val cameraPipLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            if (granted) openCameraPip()
+            else Toast.makeText(this, R.string.camera_pip_needs_camera, Toast.LENGTH_LONG).show()
+        }
+
+    /** The user went to the overlay permission screen to open the floating camera view. */
+    private var openCameraPipOnResume = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         binding = ActivityMainBinding.inflate(layoutInflater)
@@ -81,17 +91,14 @@ class MainActivity : AppCompatActivity() {
             binding.switchCamera.isChecked = true
         }
 
+        setUpCameraPip()
         setUpGamepad()
         setUpSafety()
 
         binding.buttonToggle.setOnClickListener {
-            if (MotionBus.running.value) MotionService.stop(this) else requestAndStart()
+            if (MotionBus.running.value) MotionService.stopTracking(this) else requestAndStart()
         }
-        binding.buttonOverlay.setOnClickListener {
-            startActivity(
-                Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))
-            )
-        }
+        binding.buttonOverlay.setOnClickListener { openOverlaySettings() }
 
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -103,6 +110,9 @@ class MainActivity : AppCompatActivity() {
                         binding.switchCamera.isEnabled = !running
                         binding.switchGamepad.isEnabled = !running && GamepadSupport.isSupported()
                     }
+                }
+                launch {
+                    CameraPipBus.open.collect { binding.switchCameraPip.isChecked = it }
                 }
                 launch {
                     GamepadBus.status.collect { binding.textGamepadStatus.text = describe(it) }
@@ -119,6 +129,40 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         binding.buttonOverlay.visibility = if (Settings.canDrawOverlays(this)) View.GONE else View.VISIBLE
+        if (openCameraPipOnResume) {
+            openCameraPipOnResume = false
+            if (Settings.canDrawOverlays(this)) openCameraPip()
+        }
+    }
+
+    // --- Floating camera view ---
+
+    private fun setUpCameraPip() {
+        // A click, not a checked change: the switch also follows the view being closed elsewhere.
+        binding.switchCameraPip.setOnClickListener {
+            val open = binding.switchCameraPip.isChecked
+            // Show the real state until the view has actually opened or closed.
+            binding.switchCameraPip.isChecked = CameraPipBus.open.value
+            if (open) openCameraPip() else MotionService.closeCameraPip(this)
+        }
+    }
+
+    /** Opens the floating camera view, asking for what it still needs first. */
+    private fun openCameraPip() {
+        when {
+            !SafetySettings.isDisclaimerAccepted(this) -> showSafetyDialog(requireAcceptance = true)
+            !Settings.canDrawOverlays(this) -> {
+                openCameraPipOnResume = true
+                Toast.makeText(this, R.string.camera_pip_needs_overlay, Toast.LENGTH_LONG).show()
+                openOverlaySettings()
+            }
+            !isGranted(Manifest.permission.CAMERA) -> cameraPipLauncher.launch(Manifest.permission.CAMERA)
+            else -> MotionService.openCameraPip(this)
+        }
+    }
+
+    private fun openOverlaySettings() {
+        startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
     }
 
     private fun requestAndStart() {

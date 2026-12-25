@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Material "close" icon on a dark disc, so it is visible on any camera picture. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="28dp" android:height="28dp"
+    android:viewportWidth="28" android:viewportHeight="28">
+    <path
+        android:fillColor="#99000000"
+        android:pathData="M14,14m-14,0a14,14 0,1 1,28 0a14,14 0,1 1,-28 0" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M21,8.41L19.59,7 14,12.59 8.41,7 7,8.41 12.59,14 7,19.59 8.41,21 14,15.41 19.59,21 21,19.59 15.41,14z" />
+</vector>
