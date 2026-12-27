@@ -29,6 +29,8 @@ All distances are measured relative to the player's torso length, so the player 
 - **Raising (arm gestures)**: held for 0.25 s. One wrist more than 0.1 torso lengths above the nose is `up`; one wrist at least 0.8 torso lengths out from its own shoulder, on the outside and within 0.45 torso lengths of shoulder height, is `left` / `right` (which arm it is, so it is the player's own side whatever the camera mirroring); both wrists more than 0.5 torso lengths below the hips is `down`.
 - **Walking / running in place**: alternating knee lifts, counted like steps.
 
+The screen may be turned after tracking has started: the pictures turn with it.
+
 Prop the phone up so the player is visible at least from the head to the hips (to the knees for running in place).
 
 To check that you are in view while another app is open, turn on **Floating camera view** in Roaming. It shows the same front camera in a small window and doesn't change what is detected. It also works with only the step sensor, or without tracking.
