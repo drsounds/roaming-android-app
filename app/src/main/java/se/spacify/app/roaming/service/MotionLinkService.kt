@@ -26,7 +26,7 @@ class MotionLinkService : Service() {
         override fun handleMessage(msg: Message) {
             val client = msg.replyTo ?: return
             when (msg.what) {
-                MotionClients.MSG_REGISTER -> MotionClients.register(client)
+                MotionClients.MSG_REGISTER -> MotionClients.register(client, msg.arg1)
                 MotionClients.MSG_UNREGISTER -> MotionClients.unregister(client)
                 else -> super.handleMessage(msg)
             }

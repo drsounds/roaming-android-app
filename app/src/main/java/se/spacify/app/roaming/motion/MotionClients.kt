@@ -15,7 +15,10 @@ import java.util.concurrent.CopyOnWriteArrayList
  * A client that dies or stops answering is dropped.
  */
 object MotionClients {
-    /** Client to Roaming: start sending events to `msg.replyTo`. */
+    /**
+     * Client to Roaming: start sending events to `msg.replyTo`. `msg.arg1` holds [FLAG_BODY] to get
+     * [MSG_BODY] too.
+     */
     const val MSG_REGISTER = 1
     /** Client to Roaming: stop sending events to `msg.replyTo`. */
     const val MSG_UNREGISTER = 2
@@ -24,12 +27,21 @@ object MotionClients {
     /** Roaming to client: tracking started (`arg1 = 1`) or stopped (`arg1 = 0`). */
     const val MSG_TRACKING = 101
 
-    /** Version of this protocol, sent as `arg2` of [MSG_TRACKING]. */
-    const val PROTOCOL_VERSION = 1
+    /**
+     * Roaming to client: what the body and finger tracking mode sees, for every camera picture;
+     * `msg.data` holds the same extras as its broadcast. Only for clients that set [FLAG_BODY].
+     */
+    const val MSG_BODY = 102
+
+    /** In `arg1` of [MSG_REGISTER]: the client wants [MSG_BODY]. */
+    const val FLAG_BODY = 1
+
+    /** Version of this protocol, sent as `arg2` of [MSG_TRACKING]. Version 2 added [MSG_BODY]. */
+    const val PROTOCOL_VERSION = 2
 
     private val clients = CopyOnWriteArrayList<Client>()
 
-    private class Client(val messenger: Messenger) : IBinder.DeathRecipient {
+    private class Client(val messenger: Messenger, val wantsBody: Boolean) : IBinder.DeathRecipient {
         override fun binderDied() {
             clients.remove(this)
         }
@@ -37,9 +49,9 @@ object MotionClients {
 
     val count: Int get() = clients.size
 
-    fun register(messenger: Messenger) {
+    fun register(messenger: Messenger, flags: Int = 0) {
         if (clients.any { it.messenger == messenger }) return
-        val client = Client(messenger)
+        val client = Client(messenger, wantsBody = flags and FLAG_BODY != 0)
         try {
             messenger.binder.linkToDeath(client, 0)
         } catch (e: RemoteException) {
@@ -61,6 +73,12 @@ object MotionClients {
     fun dispatch(extras: Bundle) {
         if (clients.isEmpty()) return
         clients.forEach { send(it, motion(extras)) }
+    }
+
+    fun dispatchBody(extras: Bundle) {
+        for (client in clients) {
+            if (client.wantsBody) send(client, Message.obtain(null, MSG_BODY).apply { data = Bundle(extras) })
+        }
     }
 
     fun dispatchRunning(running: Boolean) {

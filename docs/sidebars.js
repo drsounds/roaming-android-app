@@ -5,6 +5,7 @@ const sidebars = {
     'broadcast',
     'low-latency',
     'event-reference',
+    'body-tracking',
     {
       type: 'category',
       label: 'Integrations',

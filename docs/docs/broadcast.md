@@ -56,6 +56,8 @@ The same values are also available as flat extras, so you don't have to parse JS
 | `sent_at` | long | `SystemClock.elapsedRealtime()` in ms when Roaming sent the event |
 | `source` | String | `step_sensor` or `camera` |
 
+The optional body and finger tracking mode has a broadcast of its own, see [Body and finger tracking](./body-tracking.md).
+
 When both inputs are on, each one sends its own events. Use `source` to tell them apart, or to prefer one.
 
 ## Receiving on Android 8 and later

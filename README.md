@@ -10,6 +10,7 @@ Roaming wants to turn some of that screen time into movement. Instead of asking 
 # Inputs
 1. Stepwatcher (hardware step detector, plus device tilt and acceleration)
 2. On device identification of body motion by analyzing the device camera with an on-device model ([ML Kit Pose Detection](https://developers.google.com/ml-kit/vision/pose-detection), bundled model)
+3. Optionally, hands and fingers in the same camera picture ([MediaPipe Hand Landmarker](https://developers.google.com/edge/mediapipe/solutions/vision/hand_landmarker), bundled model)
 
 # Output
 A stream of steps / motion detected as a stream of events
@@ -42,6 +43,8 @@ intensity
 ````
 
 When active, Roaming also shows an overlay on the screen: a small draggable bubble showing the current motion. Tap the bubble to open Roaming, or drag it onto the bin that appears at the bottom of the screen to stop tracking.
+
+With the optional **Body and finger tracking** mode, Roaming also follows the whole body, both hands and every finger, and broadcasts their values for every camera picture as `se.spacify.app.roaming.event.BODY` (see [below](#body-and-finger-tracking)).
 
 The **Floating camera view** switch opens a small picture-in-picture window with the live front camera over other apps, so you can see yourself while you play. It works together with camera tracking, with only the step sensor, or without tracking at all. Drag it to move it, tap it to open Roaming, and close it with its X or the switch.
 
@@ -120,6 +123,22 @@ ContextCompat.registerReceiver(
 
 Unity, Godot and other engines can do the same through their Android plugin layer.
 
+# Body and finger tracking
+
+An optional mode, off by default, that reads the body and hands the same way as [Thereminen](https://github.com/drsounds/thereminen) and [Spacemin](https://github.com/drsounds/spacemin-vst). For every camera picture it sends `se.spacify.app.roaming.event.BODY` with, among others:
+
+| Extras | Meaning |
+| --- | --- |
+| `left_hand_x`, `_y`, `_z` / `right_hand_...` | Where the palm is, in metres from the camera |
+| `left_hand_screen_x`, `_screen_y` | Where the palm is in the mirrored picture, 0 to 1 |
+| `left_hand_pinch`, `_tilt`, `_fist` | Hand gestures |
+| `left_hand_thumb`, `_index`, `_middle`, `_ring`, `_little` | How far each finger is bent, 0 to 1 |
+| `left_hand_finger` | The finger bent last |
+| `body_height`, `body_speed`, `body_away`, `body_posture`, `body_activity`, `body_steps` | How the whole body moves |
+| `left_hand_landmarks`, `right_hand_landmarks`, `body_landmarks` | All 21 points of each hand and 33 of the body, as float arrays |
+
+`left_hand_present`, `right_hand_present` and `body_present` tell what is in view. Hands need to be within about 1.5 m for the fingers. Apps bound to the motion service can get the same values with less delay. See the [docs](https://drsounds.github.io/roaming-android-app/body-tracking) for all fields and an example.
+
 # Gamepad mode
 
 Roaming can also act as a **Bluetooth gamepad** (Android 9+). A computer, Android TV, tablet or another phone pairs with the phone like any wireless controller, and your motion drives the sticks and buttons, so any game with gamepad support can be played with your body without changes. By default walking, running and leaning move the left stick (following the direction), jumping presses A, squatting B, raising both arms Y, and the `raising` arm gestures (up, down, left, right) the D-pad. Every motion type can be remapped in the app to a stick, the D-pad, an analog trigger or a button.
@@ -136,7 +155,7 @@ In the app, the safety warning and disclaimer must be accepted on first launch b
 
 1. Install the debug APK from the latest CI run (or build it, see below).
 2. Read and accept the safety warning and disclaimer.
-3. Choose the inputs: Step sensor, Camera, or both.
+3. Choose the inputs: Step sensor, Camera, Body and finger tracking, or any of them together.
 4. Optionally turn on **Act as a Bluetooth gamepad**, and allow the overlay bubble ("display over other apps").
    Turn on **Floating camera view** at any time, before or during tracking, to see yourself in a small window.
 5. Tap **Start tracking**. Roaming shows an ongoing notification with a **Stop** action; broadcasts are only sent while it is there.
@@ -168,6 +187,7 @@ Requirements: JDK 17 and the Android SDK (API 36).
 Project layout:
 
 * `app/src/main/java/se/spacify/app/roaming/motion`: event model, classifiers (pure Kotlin, unit tested), sensor and camera sources, broadcaster
+* `app/src/main/java/se/spacify/app/roaming/body`: body and finger tracking: hand model, body and hand reading (pure Kotlin, unit tested), and its broadcast
 * `app/src/main/java/se/spacify/app/roaming/gamepad`: motion-to-gamepad mapping and HID report (pure Kotlin, unit tested) and the Bluetooth HID gamepad
 * `.../service/MotionService.kt`: the foreground service
 * `.../overlay/OverlayBubble.kt`: the on-screen bubble, including the surroundings reminder

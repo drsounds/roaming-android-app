@@ -2,6 +2,9 @@ package se.spacify.app.roaming.motion
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Matrix
+import android.hardware.camera2.CameraCharacteristics
 import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
@@ -9,6 +12,10 @@ import android.hardware.SensorManager
 import android.os.SystemClock
 import android.util.Log
 import android.util.Size
+import androidx.annotation.OptIn
+import androidx.camera.camera2.interop.Camera2CameraInfo
+import androidx.camera.camera2.interop.ExperimentalCamera2Interop
+import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
@@ -22,10 +29,17 @@ import com.google.mlkit.vision.pose.Pose
 import com.google.mlkit.vision.pose.PoseDetection
 import com.google.mlkit.vision.pose.PoseLandmark
 import com.google.mlkit.vision.pose.defaults.PoseDetectorOptions
+import se.spacify.app.roaming.body.BodyFrame
+import se.spacify.app.roaming.body.BodyPoint
+import se.spacify.app.roaming.body.BodyTracker
+import se.spacify.app.roaming.body.DetectedHand
+import se.spacify.app.roaming.body.HandDetector
 import java.util.concurrent.Executor
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.Executors
+import kotlin.math.atan
+import kotlin.math.max
 
 /**
  * Runs ML Kit's bundled pose model on front-camera frames. Frames are analysed in memory and
@@ -37,13 +51,17 @@ import java.util.concurrent.Executors
  * rhythmic upper-body exercise as walking / running. The gyroscope tells it how much the phone
  * itself is moving, so a hand-held camera isn't mistaken for the user moving.
  *
+ * With [onBody], the body and finger tracking mode is on: MediaPipe's hand model runs next to the pose
+ * model and every picture's values go there. Without [emitter] only that mode is on.
+ *
  * The camera can be shared with [se.spacify.app.roaming.overlay.CameraPipOverlay], so this only
  * binds and unbinds its own use case.
  */
 class CameraPoseSource(
     private val context: Context,
     private val lifecycleOwner: LifecycleOwner,
-    private val emitter: MotionEmitter,
+    private val emitter: MotionEmitter?,
+    private val onBody: ((BodyFrame) -> Unit)? = null,
 ) {
     private val classifier = PoseClassifier(frontCamera = true)
     private val upperBody = UpperBodyTracker()
@@ -82,6 +100,15 @@ class CameraPoseSource(
     private var cameraProvider: ProcessCameraProvider? = null
     private var analysis: ImageAnalysis? = null
 
+    // Body and finger tracking. The detector is only used on [executor], where it is also loaded.
+    private val bodyTracker = BodyTracker()
+    private var handDetector: HandDetector? = null
+    private var handDetectorLoaded = false
+
+    /** The camera's field of view along the picture's long side, in degrees. */
+    @Volatile
+    private var fieldOfView = DEFAULT_FIELD_OF_VIEW
+
     fun start() {
         // Without a gyroscope we assume the phone is mounted (steadiness stays 1).
         sensorManager.getDefaultSensor(Sensor.TYPE_GYROSCOPE)?.let {
@@ -109,7 +136,8 @@ class CameraPoseSource(
             analysis.setAnalyzer(safeExecutor, ::analyze)
             this.analysis = analysis
             try {
-                provider.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_FRONT_CAMERA, analysis)
+                val camera = provider.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_FRONT_CAMERA, analysis)
+                fieldOfView = fieldOfViewOf(camera) ?: DEFAULT_FIELD_OF_VIEW
             } catch (e: Exception) {
                 Log.e(TAG, "Could not start the front camera", e)
             }
@@ -127,6 +155,11 @@ class CameraPoseSource(
         }
         analysis = null
         cameraProvider = null
+        // After the picture that may still be in the works.
+        executor.execute {
+            runCatching { handDetector?.close() }
+            handDetector = null
+        }
         executor.shutdown()
         runCatching { detector.close() }
         classifier.reset()
@@ -142,19 +175,76 @@ class CameraPoseSource(
             proxy.close()
             return
         }
+        // Copied before the pose model starts, since the frame is closed as soon as that is done.
+        val picture = if (onBody == null) null else runCatching { proxy.toUprightBitmap() }.getOrNull()
+        // Filled in below while the pose model runs. Both are used on this one thread only, and the
+        // listener can't run there before this function is done.
+        var hands = emptyList<DetectedHand>()
         val image = InputImage.fromMediaImage(media, proxy.imageInfo.rotationDegrees)
         try {
             detector.process(image)
-                .addOnSuccessListener(safeExecutor) { pose -> handle(pose) }
+                .addOnSuccessListener(safeExecutor) { pose ->
+                    if (emitter != null) handle(pose, emitter)
+                    if (onBody != null && picture != null) {
+                        handleBody(pose, hands, picture.width, picture.height, onBody)
+                    }
+                }
                 // Close the frame on whatever thread finishes it, so it is closed even after stop.
                 .addOnCompleteListener { proxy.close() }
         } catch (e: Exception) {
             // The detector was closed under us.
             proxy.close()
+            return
+        }
+        if (picture != null) hands = detectHands(picture)
+    }
+
+    private fun detectHands(picture: Bitmap): List<DetectedHand> {
+        if (!handDetectorLoaded) {
+            handDetectorLoaded = true
+            handDetector = HandDetector.create(context)
+        }
+        return try {
+            handDetector?.detect(picture, SystemClock.elapsedRealtime()).orEmpty()
+        } catch (e: Exception) {
+            Log.w(TAG, "Could not look for hands", e)
+            emptyList()
         }
     }
 
-    private fun handle(pose: Pose) {
+    private fun handleBody(
+        pose: Pose, hands: List<DetectedHand>, width: Int, height: Int, onBody: (BodyFrame) -> Unit,
+    ) {
+        if (stopped) return
+        bodyTracker.update(pose.toBodyPoints(width, height), hands, width, height, fieldOfView, SystemClock.elapsedRealtime())
+            ?.let(onBody)
+    }
+
+    /** The whole pose, or null when there is none. ML Kit's landmark types are the points' order. */
+    private fun Pose.toBodyPoints(width: Int, height: Int): List<BodyPoint>? =
+        allPoseLandmarks.takeIf { it.isNotEmpty() }?.sortedBy { it.landmarkType }?.map {
+            val p = it.position3D
+            BodyPoint(p.x / width, p.y / height, p.z / width, it.inFrameLikelihood)
+        }
+
+    private fun ImageProxy.toUprightBitmap(): Bitmap {
+        val bitmap = toBitmap()
+        val degrees = imageInfo.rotationDegrees
+        if (degrees == 0) return bitmap
+        val matrix = Matrix().apply { postRotate(degrees.toFloat()) }
+        return Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
+    }
+
+    @OptIn(ExperimentalCamera2Interop::class)
+    private fun fieldOfViewOf(camera: Camera): Float? = runCatching {
+        val info = Camera2CameraInfo.from(camera.cameraInfo)
+        val sensor = info.getCameraCharacteristic(CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE) ?: return null
+        val focal = info.getCameraCharacteristic(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS)
+            ?.firstOrNull()?.takeIf { it > 0f } ?: return null
+        Math.toDegrees(2.0 * atan(max(sensor.width, sensor.height) / 2f / focal)).toFloat()
+    }.getOrNull()?.takeIf { it in 30f..120f }
+
+    private fun handle(pose: Pose, emitter: MotionEmitter) {
         if (stopped) return
         val now = SystemClock.elapsedRealtime()
         // The upper body runs on every frame where head and shoulders are visible, so its rhythm
@@ -207,5 +297,8 @@ class CameraPoseSource(
     private companion object {
         const val TAG = "CameraPoseSource"
         const val MIN_LIKELIHOOD = 0.5f
+
+        /** For a camera that doesn't tell. */
+        const val DEFAULT_FIELD_OF_VIEW = 70f
     }
 }

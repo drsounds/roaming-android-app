@@ -28,6 +28,9 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.launch
 import se.spacify.app.roaming.R
+import se.spacify.app.roaming.body.BodyBus
+import se.spacify.app.roaming.body.BodyFrame
+import se.spacify.app.roaming.body.HandSample
 import se.spacify.app.roaming.databinding.ActivityMainBinding
 import se.spacify.app.roaming.gamepad.GamepadBus
 import se.spacify.app.roaming.gamepad.GamepadControl
@@ -108,6 +111,7 @@ class MainActivity : AppCompatActivity() {
                         binding.textStatus.setText(if (running) R.string.status_running else R.string.status_idle)
                         binding.switchSteps.isEnabled = !running && hasStepDetector
                         binding.switchCamera.isEnabled = !running
+                        binding.switchBody.isEnabled = !running
                         binding.switchGamepad.isEnabled = !running && GamepadSupport.isSupported()
                     }
                 }
@@ -116,6 +120,12 @@ class MainActivity : AppCompatActivity() {
                 }
                 launch {
                     GamepadBus.status.collect { binding.textGamepadStatus.text = describe(it) }
+                }
+                launch {
+                    BodyBus.latest.collect { frame ->
+                        binding.bodySection.visibility = if (frame == null) View.GONE else View.VISIBLE
+                        if (frame != null) binding.textBody.text = describe(frame)
+                    }
                 }
                 launch {
                     MotionBus.latest.collect { event ->
@@ -171,7 +181,7 @@ class MainActivity : AppCompatActivity() {
             showSafetyDialog(requireAcceptance = true)
             return
         }
-        if (!binding.switchSteps.isChecked && !binding.switchCamera.isChecked) {
+        if (!binding.switchSteps.isChecked && !binding.switchCamera.isChecked && !binding.switchBody.isChecked) {
             Toast.makeText(this, R.string.choose_input, Toast.LENGTH_SHORT).show()
             return
         }
@@ -182,7 +192,11 @@ class MainActivity : AppCompatActivity() {
 
     private fun startTracking() {
         MotionService.start(
-            this, binding.switchSteps.isChecked, binding.switchCamera.isChecked, binding.switchGamepad.isChecked,
+            this,
+            useSteps = binding.switchSteps.isChecked,
+            useCamera = binding.switchCamera.isChecked,
+            useBody = binding.switchBody.isChecked,
+            useGamepad = binding.switchGamepad.isChecked,
         )
     }
 
@@ -190,7 +204,7 @@ class MainActivity : AppCompatActivity() {
         if (binding.switchSteps.isChecked && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             add(Manifest.permission.ACTIVITY_RECOGNITION)
         }
-        if (binding.switchCamera.isChecked) add(Manifest.permission.CAMERA)
+        if (binding.switchCamera.isChecked || binding.switchBody.isChecked) add(Manifest.permission.CAMERA)
         if (binding.switchGamepad.isChecked) addAll(GamepadSupport.requiredPermissions())
     }
 
@@ -200,6 +214,25 @@ class MainActivity : AppCompatActivity() {
 
     private fun isGranted(permission: String) =
         ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED
+
+    // --- Body and finger tracking ---
+
+    private fun describe(frame: BodyFrame): String {
+        val body = frame.body?.reading?.let {
+            getString(R.string.body_values, it.activity, it.height, it.speed, it.steps)
+        }
+        return listOf(
+            getString(R.string.body_line, body ?: getString(R.string.body_not_in_view)),
+            getString(R.string.left_hand_line, describe(frame.left)),
+            getString(R.string.right_hand_line, describe(frame.right)),
+        ).joinToString("\n")
+    }
+
+    private fun describe(hand: HandSample?): String {
+        if (hand == null) return getString(R.string.body_not_in_view)
+        val bends = hand.bends.values.joinToString(" ") { "%.2f".format(it) }
+        return getString(R.string.hand_values, hand.screenX, hand.screenY, hand.pinch, bends)
+    }
 
     // --- Safety ---
 
