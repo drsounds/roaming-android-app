@@ -9,9 +9,14 @@ import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
+import android.hardware.display.DisplayManager
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
 import android.util.Size
+import android.view.Display
+import android.view.Surface
 import androidx.annotation.OptIn
 import androidx.camera.camera2.interop.Camera2CameraInfo
 import androidx.camera.camera2.interop.ExperimentalCamera2Interop
@@ -74,6 +79,17 @@ class CameraPoseSource(
 
         override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
     }
+    private val displayManager = context.getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
+
+    /** A game may turn the screen after tracking has started. Pictures on their side can't be read. */
+    private val displayListener = object : DisplayManager.DisplayListener {
+        override fun onDisplayChanged(displayId: Int) {
+            if (displayId == Display.DEFAULT_DISPLAY) analysis?.targetRotation = screenRotation()
+        }
+
+        override fun onDisplayAdded(displayId: Int) = Unit
+        override fun onDisplayRemoved(displayId: Int) = Unit
+    }
     private val detector = PoseDetection.getClient(
         PoseDetectorOptions.Builder()
             .setDetectorMode(PoseDetectorOptions.STREAM_MODE)
@@ -132,9 +148,11 @@ class CameraPoseSource(
                         .build()
                 )
                 .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                .setTargetRotation(screenRotation())
                 .build()
             analysis.setAnalyzer(safeExecutor, ::analyze)
             this.analysis = analysis
+            displayManager.registerDisplayListener(displayListener, Handler(Looper.getMainLooper()))
             try {
                 val camera = provider.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_FRONT_CAMERA, analysis)
                 fieldOfView = fieldOfViewOf(camera) ?: DEFAULT_FIELD_OF_VIEW
@@ -148,6 +166,7 @@ class CameraPoseSource(
         if (stopped) return
         stopped = true
         sensorManager.unregisterListener(gyroListener)
+        displayManager.unregisterDisplayListener(displayListener)
         // Only this use case: the floating camera view may still be showing the camera.
         analysis?.let { use ->
             use.clearAnalyzer()
@@ -167,6 +186,9 @@ class CameraPoseSource(
         steadiness.reset()
     }
 
+
+    private fun screenRotation(): Int =
+        displayManager.getDisplay(Display.DEFAULT_DISPLAY)?.rotation ?: Surface.ROTATION_0
 
     @SuppressLint("UnsafeOptInUsageError")
     private fun analyze(proxy: ImageProxy) {
