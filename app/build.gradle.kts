@@ -66,6 +66,10 @@ android {
         viewBinding = true
         buildConfig = true
     }
+    androidResources {
+        // MediaPipe maps its model straight from the APK.
+        noCompress += "task"
+    }
     testOptions {
         unitTests.isReturnDefaultValues = true
     }
@@ -84,6 +88,8 @@ dependencies {
     implementation(libs.androidx.camera.view)
     // Bundled, fully on-device pose model (no Google Play services download, no network).
     implementation(libs.mlkit.pose.detection)
+    // Hand and finger model runner for the body and finger tracking mode; the model is in assets.
+    implementation(libs.mediapipe.tasks.vision)
 
     testImplementation(libs.junit)
     testImplementation(libs.org.json)

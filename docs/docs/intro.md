@@ -34,4 +34,5 @@ Roaming makes people move while they look at a screen. Only use it in a safe env
 - [The broadcast](./broadcast.md): what is sent and when
 - [Low-latency connection](./low-latency.md): get each event as a direct callback
 - [Event reference](./event-reference.md): every field and value
+- [Body and finger tracking](./body-tracking.md): continuous values for the body, both hands and every finger
 - Integrations: [Kotlin](./integrations/kotlin.md), [Java](./integrations/java.md), [Unity](./integrations/unity.md), [Godot](./integrations/godot.md)

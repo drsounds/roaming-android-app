@@ -33,6 +33,10 @@ Prop the phone up so the player is visible at least from the head to the hips (t
 
 To check that you are in view while another app is open, turn on **Floating camera view** in Roaming. It shows the same front camera in a small window and doesn't change what is detected. It also works with only the step sensor, or without tracking.
 
+### Body and finger tracking
+
+With [this mode](./body-tracking.md) on, MediaPipe's hand landmark model runs on the same pictures, next to the pose model. Both are bundled with the app and work offline.
+
 ### Upper body only (elliptical, bike, selfie mode)
 
 When only the head and shoulders are in view, for example with the phone on the console of an elliptical or exercise bike, or held in selfie mode, Roaming still reports `walking` and `running`. It also takes over whenever the full-body checks above see nothing, so stepping in place with the knees out of frame works too.

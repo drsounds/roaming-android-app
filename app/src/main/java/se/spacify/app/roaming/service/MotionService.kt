@@ -25,6 +25,7 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import se.spacify.app.roaming.R
+import se.spacify.app.roaming.body.BodyBroadcaster
 import se.spacify.app.roaming.gamepad.GamepadHidDevice
 import se.spacify.app.roaming.gamepad.GamepadSettings
 import se.spacify.app.roaming.gamepad.GamepadSupport
@@ -50,6 +51,7 @@ class MotionService : LifecycleService() {
 
     private var stepSource: StepSensorSource? = null
     private var cameraSource: CameraPoseSource? = null
+    private var bodyBroadcaster: BodyBroadcaster? = null
     private var overlay: OverlayBubble? = null
     private var gamepad: GamepadHidDevice? = null
     private var cameraPip: CameraPipOverlay? = null
@@ -64,6 +66,7 @@ class MotionService : LifecycleService() {
     private data class Inputs(
         val steps: Boolean = false,
         val camera: Boolean = false,
+        val body: Boolean = false,
         val gamepad: Boolean = false,
     )
 
@@ -97,8 +100,9 @@ class MotionService : LifecycleService() {
 
         val useSteps = intent?.getBooleanExtra(EXTRA_USE_STEPS, true) ?: true
         val useCamera = intent?.getBooleanExtra(EXTRA_USE_CAMERA, false) ?: false
+        val useBody = intent?.getBooleanExtra(EXTRA_USE_BODY, false) ?: false
         val useGamepad = (intent?.getBooleanExtra(EXTRA_USE_GAMEPAD, false) ?: false) && GamepadSupport.isSupported()
-        val requested = Inputs(useSteps, useCamera, useGamepad)
+        val requested = Inputs(useSteps, useCamera, useBody, useGamepad)
         try {
             startInForeground(requested, showsCameraPip = cameraPip != null)
         } catch (e: Exception) {
@@ -126,9 +130,13 @@ class MotionService : LifecycleService() {
             stepSource = StepSensorSource(this, MotionEmitter(MotionEvent.Source.STEP_SENSOR, sink = sink))
                 .also { it.start() }
         }
-        if (useCamera) {
-            cameraSource = CameraPoseSource(this, this, MotionEmitter(MotionEvent.Source.CAMERA, sink = sink))
-                .also { it.start() }
+        if (useCamera || useBody) {
+            val bodyBroadcaster = if (useBody) BodyBroadcaster(this).also { this.bodyBroadcaster = it } else null
+            cameraSource = CameraPoseSource(
+                this, this,
+                emitter = if (useCamera) MotionEmitter(MotionEvent.Source.CAMERA, sink = sink) else null,
+                onBody = bodyBroadcaster?.let { it::send },
+            ).also { it.start() }
         }
         MotionBus.setRunning(true)
 
@@ -171,11 +179,13 @@ class MotionService : LifecycleService() {
         // others (camera, sensors, Bluetooth) running.
         teardown("step sensor") { stepSource?.stop() }
         teardown("camera") { cameraSource?.stop() }
+        teardown("body broadcast") { bodyBroadcaster?.finish() }
         teardown("overlay") { overlay?.hide() }
         teardown("gamepad") { gamepad?.stop() }
         gamepad = null
         stepSource = null
         cameraSource = null
+        bodyBroadcaster = null
         overlay = null
         inputs = Inputs()
         MotionBus.setRunning(false)
@@ -255,7 +265,7 @@ class MotionService : LifecycleService() {
 
     private fun startInForeground(inputs: Inputs, showsCameraPip: Boolean) {
         createChannel()
-        val useCamera = inputs.camera || showsCameraPip
+        val useCamera = inputs.camera || inputs.body || showsCameraPip
         var types = 0
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             if (inputs.steps) types = types or ServiceInfo.FOREGROUND_SERVICE_TYPE_HEALTH
@@ -281,10 +291,11 @@ class MotionService : LifecycleService() {
             this, 1, Intent(this, StopTrackingReceiver::class.java).setAction(ACTION_STOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        val tracking = inputs.steps || inputs.camera
+        val tracking = inputs.steps || inputs.camera || inputs.body
         val names = listOfNotNull(
             getString(R.string.input_steps).takeIf { inputs.steps },
             getString(R.string.input_camera).takeIf { inputs.camera },
+            getString(R.string.input_body).takeIf { inputs.body },
             getString(R.string.gamepad_short).takeIf { inputs.gamepad },
         ).joinToString(" + ")
         return NotificationCompat.Builder(this, CHANNEL_ID)
@@ -323,14 +334,18 @@ class MotionService : LifecycleService() {
         private const val ACTION_CLOSE_CAMERA_PIP = "se.spacify.app.roaming.action.CLOSE_CAMERA_PIP"
         const val EXTRA_USE_STEPS = "use_steps"
         const val EXTRA_USE_CAMERA = "use_camera"
+        const val EXTRA_USE_BODY = "use_body"
         const val EXTRA_USE_GAMEPAD = "use_gamepad"
         const val ACTION_CONNECT_HOST = "se.spacify.app.roaming.action.CONNECT_HOST"
         const val EXTRA_HOST_ADDRESS = "host_address"
 
-        fun start(context: Context, useSteps: Boolean, useCamera: Boolean, useGamepad: Boolean = false) {
+        fun start(
+            context: Context, useSteps: Boolean, useCamera: Boolean, useBody: Boolean = false, useGamepad: Boolean = false,
+        ) {
             val intent = Intent(context, MotionService::class.java)
                 .putExtra(EXTRA_USE_STEPS, useSteps)
                 .putExtra(EXTRA_USE_CAMERA, useCamera)
+                .putExtra(EXTRA_USE_BODY, useBody)
                 .putExtra(EXTRA_USE_GAMEPAD, useGamepad)
             ContextCompat.startForegroundService(context, intent)
         }

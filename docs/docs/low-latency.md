@@ -20,10 +20,11 @@ Binding never starts tracking. The player still starts Roaming themselves, and y
 
 | Message | Direction | Content |
 | --- | --- | --- |
-| `1` register | your app to Roaming | set `replyTo` to your `Messenger` |
+| `1` register | your app to Roaming | set `replyTo` to your `Messenger`. Set `arg1` to `1` to also get message `102` |
 | `2` unregister | your app to Roaming | set `replyTo` to your `Messenger` |
 | `100` motion | Roaming to your app | `data` holds exactly the same extras as the broadcast: `motion_type`, `direction`, `intensity`, `vector_x`/`_y`/`_z`, `prev_*`, `timestamp`, `sent_at`, `source` and the JSON `data` string |
-| `101` tracking | Roaming to your app | `arg1` is `1` when tracking runs and `0` when it stops; `arg2` is the protocol version (`1`) |
+| `101` tracking | Roaming to your app | `arg1` is `1` when tracking runs and `0` when it stops; `arg2` is the protocol version (`2`; version 1 has no message `102`) |
+| `102` body | Roaming to your app | `data` holds the extras of the [body and finger tracking](./body-tracking.md) broadcast. Only if you asked for it when registering |
 
 Right after you register, Roaming sends a `101` with the current tracking state and, if tracking runs, the latest `100` event, so you don't have to wait for the player to move.
 
